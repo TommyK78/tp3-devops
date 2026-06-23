@@ -1,0 +1,46 @@
+pipeline {
+    agent any
+
+    environment {
+        DOCKERHUB = credentials('dockerhub-creds')
+        IMAGE     = "${DOCKERHUB_USR}/tp3-api-node"
+        CONTEXT   = "api-node"
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build image') {
+            steps {
+                sh 'docker build -t $IMAGE:$BUILD_NUMBER -t $IMAGE:latest $CONTEXT'
+            }
+        }
+
+        stage('Login & Push DockerHub') {
+            steps {
+                sh 'echo $DOCKERHUB_PSW | docker login -u $DOCKERHUB_USR --password-stdin'
+                sh 'docker push $IMAGE:$BUILD_NUMBER'
+                sh 'docker push $IMAGE:latest'
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                sh '''
+                    docker rm -f tp3-api || true
+                    docker run -d --name tp3-api -p 3000:3000 $IMAGE:latest
+                '''
+            }
+        }
+    }
+
+    post {
+        always {
+            sh 'docker logout || true'
+        }
+    }
+}
